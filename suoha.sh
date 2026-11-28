@@ -1,5 +1,6 @@
 #!/bin/bash
-# onekey suoha - Full Protocol Edition (全链路0-RTT + 1080P/4K内核优化 + 官方Sing-box主力 + 单Argo双路径 + Reality[Vision/gRPC] + AnyTLS + HY2 + TUIC + Naive + Snell双栈 + SS-IPv6 + Juicity + Brook + Mieru + Sudoku)
+# onekey suoha - Full Protocol Edition (全链路0-RTT + 1080P/4K内核优化 + 官方Sing-box主力 + 单Argo三路径 + Reality[Vision/gRPC] + AnyTLS + HY2 + TUIC + Naive + Snell双栈 + SS-IPv6 + Juicity + Brook + Mieru + Sudoku)
+# 注意：XHTTP-H2/H3 与 VLESS-Enc 官方 sing-box 不支持（sing-box check 报 unknown transport type: xhttp / unknown field decryption），故未加入；要那两个协议走 Xray-core，见 yuyu58533-hue/Xray-go。
 
 export PATH=$PATH:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin
 
@@ -501,6 +502,7 @@ function quicktunnel_all_in_one() {
     short_id=$(echo "$uuid" | awk -F- '{print $1}')
     local urlpath_vless="vl-${short_id}"
     local urlpath_trojan="tr-${short_id}"
+    local urlpath_httpupgrade="hu-${short_id}"
     local grpc_service="gr-${short_id}"
     local password_all
     password_all=$(openssl rand -hex 12)
@@ -513,6 +515,7 @@ function quicktunnel_all_in_one() {
     local port_argo_entry=$((RANDOM%10000+11000))
     local port_argo_vl=$((port_argo_entry+1))
     local port_argo_tr=$((port_argo_entry+2))
+    local port_argo_hu=$((port_argo_entry+3))
     local port_reality=$((RANDOM%10000+21000))
     local port_anytls=$((port_reality+1))
     local port_hy2=$((port_reality+2))
@@ -580,6 +583,21 @@ function quicktunnel_all_in_one() {
         "path": "/${urlpath_trojan}",
         "max_early_data": 2048,
         "early_data_header_name": "Sec-WebSocket-Protocol"
+      }
+    },
+    {
+      "type": "vless",
+      "tag": "argo-vless-httpupgrade-in",
+      "listen": "127.0.0.1",
+      "listen_port": ${port_argo_hu},
+      "users": [
+        {
+          "uuid": "${uuid}"
+        }
+      ],
+      "transport": {
+        "type": "httpupgrade",
+        "path": "/${urlpath_httpupgrade}"
       }
     },
     {
@@ -781,6 +799,8 @@ async def handle_client(client_reader, client_writer):
         target_port = ${port_argo_vl}
         if b"/${urlpath_trojan}" in first_line:
             target_port = ${port_argo_tr}
+        elif b"/${urlpath_httpupgrade}" in first_line:
+            target_port = ${port_argo_hu}
         upstream_reader, upstream_writer = await asyncio.open_connection("127.0.0.1", target_port)
         upstream_writer.write(head)
         await upstream_writer.drain()
@@ -967,8 +987,8 @@ EOF
         sb_status="异常: $(cat /opt/suoha_quick/singbox.log 2>/dev/null | tr '\n' ' ')"
     fi
 
-    # 6. 拉起单个 Cloudflare Argo 隧道 (双协议共用同一 Argo 域名)
-    show_progress 70 "正在获取机房归属并建立单 Argo 双路径隧道..."
+    # 6. 拉起单个 Cloudflare Argo 隧道 (三协议共用同一 Argo 域名)
+    show_progress 70 "正在获取机房归属并建立单 Argo 三路径隧道..."
     local ips=4
     if [ -z "$server_ip" ] && [ -n "$server_ipv6" ]; then
         ips=6
@@ -982,7 +1002,7 @@ EOF
         node_tag="Suoha_Node"
     fi
 
-    show_progress 74 "正在申请 Argo 隧道 (VLESS /${urlpath_vless} + Trojan /${urlpath_trojan})..."
+    show_progress 74 "正在申请 Argo 隧道 (VLESS /${urlpath_vless} + Trojan /${urlpath_trojan} + HTTPUpgrade /${urlpath_httpupgrade})..."
     /opt/suoha_quick/cloudflared-linux tunnel --url "http://127.0.0.1:${port_argo_entry}" --no-autoupdate --edge-ip-version "$ips" --protocol http2 > /opt/suoha_quick/argo_main.log 2>&1 &
     echo $! > /opt/suoha_quick/cf_main.pid
 
@@ -994,7 +1014,7 @@ EOF
 
         if [ -n "$argo_domain" ]; then
             rm -f /opt/suoha_quick/argo_main.log
-            show_progress 92 "Argo 单域名双路径隧道分配成功: ${argo_domain}"
+            show_progress 92 "Argo 单域名三路径隧道分配成功: ${argo_domain}"
             break
         fi
 
@@ -1002,7 +1022,7 @@ EOF
         if [ $dynamic_pct -gt 91 ]; then
             dynamic_pct=91
         fi
-        show_progress $dynamic_pct "等待 Argo 分配双协议共用域名 [${wait_sec}s]..."
+        show_progress $dynamic_pct "等待 Argo 分配三协议共用域名 [${wait_sec}s]..."
 
         if [ $wait_sec -ge 25 ]; then
             wait_sec=0
@@ -1088,6 +1108,32 @@ EOF
       path: /${urlpath_trojan}
       max-early-data: 2048
       early-data-header-name: Sec-WebSocket-Protocol
+      headers:
+        Host: ${argo_domain}
+EOF
+    done
+
+    # (B2) VLESS-HTTPUpgrade Argo 节点组（官方 sing-box 原生支持 httpupgrade 传输；XHTTP-H2/H3 与 VLESS-Enc 官方 sing-box 不支持，见 README 说明）
+    for idx in "${!argo_domains[@]}"; do
+        local d="${argo_domains[$idx]}"
+        local l="${argo_labels[$idx]}"
+        local pname="${node_tag}-VLESS-HTTPUpgrade-${l}-443"
+        echo "vless://${uuid}@${d}:443?encryption=none&security=tls&sni=${argo_domain}&type=httpupgrade&host=${argo_domain}&path=%2F${urlpath_httpupgrade}#${pname}" >> /opt/suoha_quick/nodes.txt
+        proxy_names+=("$pname")
+        cat >> /opt/suoha_quick/clash.yaml <<EOF
+  - name: "${pname}"
+    type: vless
+    server: ${d}
+    port: 443
+    uuid: ${uuid}
+    cipher: auto
+    tls: true
+    udp: true
+    tfo: true
+    servername: ${argo_domain}
+    network: httpupgrade
+    httpupgrade-opts:
+      path: /${urlpath_httpupgrade}
       headers:
         Host: ${argo_domain}
 EOF
@@ -1393,7 +1439,8 @@ EOF
 
 [单 Argo 共用域名]: ${argo_domain}
   ├─ VLESS  WebSocket 路径: /${urlpath_vless}?ed=2048 (0-RTT)
-  └─ Trojan WebSocket 路径: /${urlpath_trojan}?ed=2048 (0-RTT)
+  ├─ Trojan WebSocket 路径: /${urlpath_trojan}?ed=2048 (0-RTT)
+  └─ VLESS HTTPUpgrade 路径: /${urlpath_httpupgrade}
 
 [URI 通用节点链接 (Argo / Reality / AnyTLS / HY2 / TUIC / Naive / Juicity / Brook / SS-IPv6)]
 $(cat /opt/suoha_quick/nodes.txt)

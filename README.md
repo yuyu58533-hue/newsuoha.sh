@@ -1,6 +1,6 @@
-# New-Suoha: 全协议一键梭哈部署脚本 (14协议全栈 + 全链路0-RTT + 4K内核调优 + Sing-box主力 + 单Argo双路径 + Snell双栈 + SS-IPv6)
+# New-Suoha: 全协议一键梭哈部署脚本 (15协议全栈 + 全链路0-RTT + 4K内核调优 + Sing-box主力 + 单Argo三路径 + Snell双栈 + SS-IPv6)
 
-轻量、极速、全自动零交互、开箱即用的全协议代理一键部署脚本。每次运行前自动彻底清理旧进程与历史残留，前置应用 **1080P / 4K 高码率视频流媒体 TCP & UDP 与全链路 0-RTT 内核级网络调优**，基于 **官方原版 Sing-box 核心** 与 **Cloudflare Argo 临时隧道**，结合轻量级异步路径分发器、**Snell v4** 官方双栈服务端及 **Juicity / Brook / Mieru / Sudoku** 独立守护引擎，一条命令即可在主流 Linux VPS 上全自动部署 **14 种主流直连与 CDN 隧道协议**。内置**永久固定订阅端口**托管服务，重新梭哈后客户端无需重新导入，直接刷新订阅即可无缝切换。
+轻量、极速、全自动零交互、开箱即用的全协议代理一键部署脚本。每次运行前自动彻底清理旧进程与历史残留，前置应用 **1080P / 4K 高码率视频流媒体 TCP & UDP 与全链路 0-RTT 内核级网络调优**，基于 **官方原版 Sing-box 核心** 与 **Cloudflare Argo 临时隧道**，结合轻量级异步路径分发器、**Snell v4** 官方双栈服务端及 **Juicity / Brook / Mieru / Sudoku** 独立守护引擎，一条命令即可在主流 Linux VPS 上全自动部署 **15 种主流直连与 CDN 隧道协议**。内置**永久固定订阅端口**托管服务，重新梭哈后客户端无需重新导入，直接刷新订阅即可无缝切换。
 
 ---
 
@@ -31,7 +31,7 @@
 
 - **全自动零交互部署 & 运行前自动清理**：无需任何手动输入，脚本执行时自动清理旧代理进程与缓存文件、自动探测公网 IPv4 / IPv6 双栈环境、自动签发 `www.bing.com` 自签名 TLS 证书与 Reality X25519 密钥对，并自动放行系统防火墙 (`ufw` / `firewalld` / `iptables` / `ip6tables`)。
 
-- **单 Argo 隧道双路径复用**：通过内置的轻量级 Python `asyncio` 本地分流守护进程，仅申请一条 `*.trycloudflare.com` 临时隧道即可按路径同时分发 **VLESS-WS** (`/vl-xxx?ed=2048`) 与 **Trojan-WS** (`/tr-xxx?ed=2048`) 双协议；内置 HTTP/2 与 QUIC 超时自动切换重连机制，并矩阵式生成 **3 组优选域名**（`默认 Argo 域名`、`cf.090227.xyz`、`cloudflare.182682.xyz`）的 443 TLS 节点。
+- **单 Argo 隧道三路径复用**：通过内置的轻量级 Python `asyncio` 本地分流守护进程，仅申请一条 `*.trycloudflare.com` 临时隧道即可按路径同时分发 **VLESS-WS** (`/vl-xxx?ed=2048`)、**Trojan-WS** (`/tr-xxx?ed=2048`) 与 **VLESS-HTTPUpgrade** (`/hu-xxx`) 三协议；内置 HTTP/2 与 QUIC 超时自动切换重连机制，并矩阵式生成 **3 组优选域名**（`默认 Argo 域名`、`cf.090227.xyz`、`cloudflare.182682.xyz`）的 443 TLS 节点。注意：XHTTP-H2/H3 与 VLESS-Enc 不在官方 sing-box 支持范围内（实测 sing-box 1.14.6 `check` 报 `unknown transport type: xhttp` / `unknown field "decryption"`，加了会直接起不来），故本脚本不提供；要那两个协议请走 Xray-core，见 [yuyu58533-hue/Xray-go](https://github.com/yuyu58533-hue/Xray-go)。
 
 - **14 协议全栈直连矩阵并发**：在单一官方 Sing-box 进程内原生并发监听主力抗封锁协议，并同步拉起 Snell v4、Juicity、Brook、Mieru、Sudoku 独立服务端：
   - **VLESS-Reality-Vision** (`xtls-rprx-vision` + `www.bing.com` 伪装 + `TFO`，主力首选)
@@ -58,14 +58,14 @@
 登录 VPS 终端（支持 root 用户），执行以下命令即可启动交互菜单：
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/a6216abcd/newsuoha.sh/refs/heads/main/suoha.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/yuyu58533-hue/newsuoha.sh/refs/heads/main/suoha.sh)"
 
 ```
 
 如果系统未预装 `curl`，可使用 `wget` 代替：
 
 ```bash
-bash -c "$(wget -qO- https://raw.githubusercontent.com/a6216abcd/newsuoha.sh/refs/heads/main/suoha.sh)"
+bash -c "$(wget -qO- https://raw.githubusercontent.com/yuyu58533-hue/newsuoha.sh/refs/heads/main/suoha.sh)"
 
 ```
 
